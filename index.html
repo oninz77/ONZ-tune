@@ -18,6 +18,7 @@ button.on{border-color:var(--lime);color:var(--lime)}#start{width:100%;backgroun
 label{display:block;text-align:left;color:var(--dim);margin-top:12px}label+.row{margin-top:4px}
  #spec{display:block;width:100%;height:120px;background:var(--panel);border-radius:10px}
 #scale{display:flex;justify-content:space-between;color:var(--dim);margin-bottom:12px}
+#mark{font-size:.75em;color:#ffb020;margin-left:12px}
 :focus-visible{outline:2px solid var(--lime)}
 </style></head><body><main>
 <h1>ONZ-tune</h1>
@@ -79,7 +80,9 @@ function loop(){requestAnimationFrame(loop);spectrum();if(Date.now()<muteUntil||
  const m=near!==null&&Math.abs(near-p)<=3?near:Math.round(p);
  [...$('strings').children].forEach(b=>b.className=+b.dataset.m===m?'on':'');
  const c=Math.round((p-m)*100),ok=Math.abs(c)<=5;
- $('note').textContent=name(m);$('note').className=ok?'ok':'';
+ $('note').textContent=name(m);
+ // Small orange mark: # when sharp, b when flat
+ if(!ok){const k=document.createElement('span');k.id='mark';k.textContent=c>0?'♯':'♭';$('note').append(k)}$('note').className=ok?'ok':'';
  // Curved scale: small errors move visibly, up to 300 cents stays on screen
  $('needle').style.left=50+Math.sign(c)*50*Math.sqrt(Math.min(Math.abs(c),300)/300)+'%';
  $('needle').style.background=ok?'var(--lime)':'#ffb020';
