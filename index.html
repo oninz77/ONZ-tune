@@ -36,12 +36,12 @@ label{display:block;text-align:left;color:var(--dim);margin-top:12px}label+.row{
 const F=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const $=id=>document.getElementById(id),N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 // MIDI note numbers, low to high
-const T={'Standard':[40,45,50,55,59,64],'Drop D':[38,45,50,55,59,64],'Half step up':[41,46,51,56,60,65],'Half step down':[39,44,49,54,58,63],'Full step down':[38,43,48,53,57,62],'Drop C':[36,43,48,53,57,62],'Open G':[38,43,50,55,59,62],'Open D':[38,45,50,54,57,62],'DADGAD':[38,45,50,55,57,62],'Chromatic':[]};
+const T={'Standard':[40,45,50,55,59,64],'Sharp (half step up)':[41,46,51,56,60,65],'Flat (half step down)':[39,44,49,54,58,63],'Drop D':[38,45,50,55,59,64],'Full step down':[38,43,48,53,57,62],'Drop C':[36,43,48,53,57,62],'Open G':[38,43,50,55,59,62],'Open D':[38,45,50,54,57,62],'DADGAD':[38,45,50,55,57,62],'Chromatic':[]};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},load=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
 let flats=load('flats','1')==='1',a4=+load('a4',440),tuning=load('tuning','Standard'),started=false,ac,an,buf,muteUntil=0,hist=[],last=0;
 if(!T[tuning])tuning='Standard';
 const freq=m=>a4*2**((m-69)/12),name=m=>{const i=((m%12)+12)%12;
- if(!flats&&tuning==='Half step up'){if(i===5)return'E#';if(i===0)return'B#'}
+ if(!flats&&tuning==='Sharp (half step up)'){if(i===5)return'E#';if(i===0)return'B#'}
  return(flats?F:N)[i]};
 const ctx=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac};
 function setA4(v){a4=Math.min(480,Math.max(400,+v||440));$('a4').value=a4;save('a4',a4);
@@ -52,7 +52,8 @@ function drawStrings(){$('strings').replaceChildren(...T[tuning].map(m=>{const b
 function play(m){const c=ctx(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime;o.type='triangle';o.frequency.value=freq(m);
  g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+2);o.connect(g).connect(c.destination);o.start();o.stop(t+2);muteUntil=Date.now()+2100}
 Object.keys(T).forEach(k=>$('tuning').add(new Option(k,k)));$('tuning').value=tuning;
-$('tuning').onchange=e=>{tuning=e.target.value;save('tuning',tuning);drawStrings()};
+$('tuning').onchange=e=>{tuning=e.target.value;save('tuning',tuning);
+ if(/^(Sharp|Flat) /.test(tuning)){flats=tuning[0]==='F';save('flats',flats?'1':'0');accText()}drawStrings()};
 $('a4').onchange=e=>setA4(e.target.value);
 // YIN pitch detection
 function detect(x,sr){const W=2048,max=Math.min(Math.floor(sr/55),x.length-W),d=new Float32Array(max+1);
