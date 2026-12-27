@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ONZ-tune</title><meta name="theme-color" content="#10170f">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#10170f;--panel:#1b2619;--ink:#eef5e6;--dim:#8fa087;--lime:#a6ff00;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+main{max-width:420px;margin:auto;text-align:center}h1{margin:0;color:var(--lime);font-size:22px;text-align:left}
+#note{font-size:128px;font-weight:800;line-height:1.1;margin-top:16px}#note.ok{color:var(--lime)}
+#info{color:var(--dim);min-height:24px;font-variant-numeric:tabular-nums}
+#meter{position:relative;height:72px;margin:12px 0;background:repeating-linear-gradient(90deg,var(--dim) 0 1px,transparent 1px 10%)}
+#meter:after{content:"";position:absolute;left:50%;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:var(--lime);opacity:.4}
+#needle{position:absolute;left:50%;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--ink);border-radius:3px;transition:left .1s;z-index:1}
+.row{display:flex;gap:8px;margin:12px 0}.row>*{flex:1;min-width:0}
+button,select,input{font:inherit;color:var(--ink);background:var(--panel);border:1px solid transparent;border-radius:10px;padding:12px 4px}
+button.on{border-color:var(--lime);color:var(--lime)}#start{width:100%;background:var(--lime);color:var(--bg);font-weight:700}
+label{display:block;text-align:left;color:var(--dim);margin-top:12px}label+.row{margin-top:4px}
+ #spec{display:block;width:100%;height:120px;background:var(--panel);border-radius:10px}
+:focus-visible{outline:2px solid var(--lime)}
+</style></head><body><main>
+<h1>ONZ-tune</h1>
+<div id="note">–</div><div id="info">Tap Start tuning, then pluck a string</div>
+<div id="meter"><div id="needle"></div></div>
+<canvas id="spec" role="img" aria-label="Live frequency spectrum, 60 to 1500 Hz"></canvas>
+<div class="row" id="strings"></div>
+<button id="start">Start tuning</button>
+<label for="tuning">Tuning</label><div class="row"><select id="tuning"></select></div>
+<label for="a4">Reference pitch A4 (Hz)</label><div class="row"><input id="a4" type="number" min="400" max="480" step="1"></div>
+<div class="row" id="presets"></div>
+<div class="row"><button id="tone" aria-pressed="false">Play string tones: off</button></div>
+</main><script>
+const $=id=>document.getElementById(id),N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+// MIDI note numbers, low to high
+const T={'Standard':[40,45,50,55,59,64],'Drop D':[38,45,50,55,59,64],'Half step down':[39,44,49,54,58,63],'Full step down':[38,43,48,53,57,62],'Drop C':[36,43,48,53,57,62],'Open G':[38,43,50,55,59,62],'Open D':[38,45,50,54,57,62],'DADGAD':[38,45,50,55,57,62],'Chromatic':[]};
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},load=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+let a4=+load('a4',440),tuning=load('tuning','Standard'),lock=null,tones=false,ac,an,buf,muteUntil=0,hist=[],last=0;
+if(!T[tuning])tuning='Standard';
+const freq=m=>a4*2**((m-69)/12),name=m=>N[((m%12)+12)%12]+(Math.floor(m/12)-1);
+const ctx=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac};
+function setA4(v){a4=Math.min(480,Math.max(400,+v||440));$('a4').value=a4;save('a4',a4);
+ [...$('presets').children].forEach(b=>b.className=+b.textContent===a4?'on':'')}
+[432,440,442,444].forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>setA4(v);$('presets').append(b)});
+function drawStrings(){$('strings').replaceChildren(...T[tuning].map(m=>{const b=document.createElement('button');b.textContent=name(m);b.className=lock===m?'on':'';
+ b.onclick=()=>{lock=lock===m?null:m;if(tones)play(m);drawStrings()};return b}))}
+function play(m){const c=ctx(),o=c.createOscillator(),g=c.createGain(),t=c.currentTime;o.type='triangle';o.frequency.value=freq(m);
+ g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+2);o.connect(g).connect(c.destination);o.start();o.stop(t+2);muteUntil=Date.now()+2100}
+Object.keys(T).forEach(k=>$('tuning').add(new Option(k,k)));$('tuning').value=tuning;
+$('tuning').onchange=e=>{tuning=e.target.value;lock=null;save('tuning',tuning);drawStrings()};
+$('a4').onchange=e=>setA4(e.target.value);
+$('tone').onclick=e=>{tones=!tones;e.target.textContent='Play string tones: '+(tones?'on':'off');e.target.className=tones?'on':'';e.target.setAttribute('aria-pressed',tones)};
+// YIN pitch detection
+function detect(x,sr){const W=2048,max=Math.min(Math.floor(sr/55),x.length-W),d=new Float32Array(max+1);
+ let rms=0;for(let i=0;i<W;i++)rms+=x[i]*x[i];if(Math.sqrt(rms/W)<.008)return 0;
+ let sum=0;d[0]=1;for(let t=1;t<=max;t++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+t];s+=v*v}sum+=s;d[t]=sum?s*t/sum:1}
+ for(let t=Math.floor(sr/1200);t<max;t++)if(d[t]<.15){while(t+1<max&&d[t+1]<d[t])t++;
+  const a=d[t-1],b=d[t],c=d[t+1],k=a+c-2*b;return sr/(t+(k?(a-c)/(2*k):0))}
+ return 0}
+// Log-scale bars from 60 to 1500 Hz
+function spectrum(){const c=$('spec'),w=c.clientWidth,h=c.clientHeight,r=window.devicePixelRatio||1;
+ if(c.width!==Math.round(w*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+ const g=c.getContext('2d'),data=new Uint8Array(an.frequencyBinCount),hz=ac.sampleRate/an.fftSize,n=64,at=i=>60*25**(i/n);
+ an.getByteFrequencyData(data);g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.fillStyle='#a6ff00';
+ for(let i=0;i<n;i++){const a=Math.floor(at(i)/hz),b=Math.max(a+1,Math.ceil(at(i+1)/hz));let v=0;
+  for(let k=a;k<b;k++)v=Math.max(v,data[k]);const y=v/255*(h-18);g.fillRect(i*w/n,h-16-y,w/n-1,y)}
+ g.fillStyle='#8fa087';g.font='11px system-ui';g.textAlign='center';
+ [82,110,220,440,880].forEach(f=>g.fillText(f+' Hz',Math.log(f/60)/Math.log(25)*w,h-4))}
+function loop(){requestAnimationFrame(loop);spectrum();if(Date.now()<muteUntil||Date.now()-last<60)return;
+ an.getFloatTimeDomainData(buf);const f=detect(buf,ac.sampleRate);if(!f)return;
+ if(hist.length&&Math.abs(1200*Math.log2(f/hist[hist.length-1]))>80)hist=[];
+ last=Date.now();hist.push(f);if(hist.length>5)hist.shift();
+ const h=[...hist].sort((a,b)=>a-b)[hist.length>>1],p=69+12*Math.log2(h/a4),s=T[tuning];
+ const m=lock??(s.length?s.reduce((a,b)=>Math.abs(b-p)<Math.abs(a-p)?b:a):Math.round(p));
+ const c=Math.round((p-m)*100),ok=Math.abs(c)<=5;
+ $('note').textContent=name(m);$('note').className=ok?'ok':'';
+ $('needle').style.left=50+Math.max(-50,Math.min(50,c))+'%';
+ $('info').textContent=h.toFixed(1)+' Hz, '+(ok?'in tune':Math.abs(c)+' cents '+(c<0?'flat, tune up':'sharp, tune down'))}
+$('start').onclick=async()=>{const b=$('start');b.disabled=true;try{const c=ctx();
+ const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ an=c.createAnalyser();an.fftSize=4096;buf=new Float32Array(an.fftSize);c.createMediaStreamSource(s).connect(an);
+ b.textContent='Listening';$('info').textContent='Pluck a string';loop()}
+ catch(e){b.disabled=false;$('info').textContent='Mic unavailable. Open over HTTPS and allow microphone access.'}};
+setA4(a4);drawStrings();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
